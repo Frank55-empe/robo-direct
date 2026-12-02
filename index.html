@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Painel do Robô de Direct</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e8eaf0; --mut:#9aa3b2; --pri:#6c8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:16px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; flex:1; }
+  main { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  label { display:block; font-size:12px; color:var(--mut); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:10px; border-radius:8px; border:1px solid var(--line); background:#0f1218; color:var(--txt); font:inherit; }
+  textarea { min-height:110px; resize:vertical; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
+  button { background:var(--pri); color:#fff; border:0; padding:10px 14px; border-radius:8px; font:inherit; cursor:pointer; }
+  button.sec { background:#2a2f3a; }
+  button.del { background:var(--err); }
+  .acoes { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mut); font-weight:500; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:99px; font-size:11px; background:#2a2f3a; }
+  .on { color:var(--ok); } .off { color:var(--err); }
+  .tabela { overflow-x:auto; }
+  #msg { font-size:13px; color:var(--mut); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Painel do Robô de Direct</h1>
+  <span id="msg"></span>
+  <button class="sec" id="btnConfig">Conexão</button>
+</header>
+
+<main>
+  <section class="card hidden" id="cfg">
+    <h2>Conexão com o Apps Script</h2>
+    <label>URL do App da Web (termina em /exec)</label>
+    <input id="url" placeholder="https://script.google.com/macros/s/.../exec">
+    <label>Senha do painel (aba Config da planilha, chave senha_painel)</label>
+    <input id="senha" type="password">
+    <div class="acoes"><button id="btnSalvarCfg">Salvar e carregar</button></div>
+  </section>
+
+  <section class="card">
+    <h2 id="tituloForm">Nova regra</h2>
+    <input type="hidden" id="linha">
+    <div class="row">
+      <div><label>Conta</label><select id="conta"></select></div>
+      <div><label>Loja</label>
+        <select id="loja">
+          <option>Amazon</option><option>Mercado Livre</option><option>Shopee</option><option>Outra</option>
+        </select>
+      </div>
+      <div><label>Tipo de busca</label>
+        <select id="tipo"><option value="contem">Contém a palavra</option><option value="igual">Mensagem igual</option></select>
+      </div>
+      <div><label>Onde dispara</label>
+        <select id="gatilho"><option value="ambos">Direct e comentário</option><option value="dm">Só direct</option><option value="comentario">Só comentário</option></select>
+      </div>
+    </div>
+    <label>Palavras-chave (separe por vírgula)</label>
+    <input id="palavra" placeholder="fone, headset, quero">
+    <label>Mensagem (use {link} e {loja})</label>
+    <textarea id="resposta" placeholder="Oi! Aqui está o link:&#10;{link}"></textarea>
+    <label>Link de afiliado</label>
+    <input id="link" placeholder="https://...">
+    <label>Status</label>
+    <select id="ativo"><option value="sim">Ativa</option><option value="nao">Pausada</option></select>
+    <div class="acoes">
+      <button id="btnSalvar">Salvar regra</button>
+      <button class="sec" id="btnLimpar">Limpar</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Regras</h2>
+    <div class="tabela">
+      <table>
+        <thead><tr><th>Conta</th><th>Palavras</th><th>Loja</th><th>Onde</th><th>Status</th><th></th></tr></thead>
+        <tbody id="regras"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Últimas atividades</h2>
+    <div class="tabela">
+      <table>
+        <thead><tr><th>Quando</th><th>Conta</th><th>Usuário</th><th>Mensagem</th><th>Regra</th><th>Status</th></tr></thead>
+        <tbody id="logs"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var estado = { regras: [], contas: [] };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function aviso(t, erro) { var m = $('msg'); m.textContent = t; m.style.color = erro ? 'var(--err)' : 'var(--mut)'; }
+  function getCfg() { try { return { url: localStorage.getItem('rd_url') || '', senha: localStorage.getItem('rd_senha') || '' }; } catch (e) { return { url: '', senha: '' }; } }
+  function setCfg(u, s) { try { localStorage.setItem('rd_url', u); localStorage.setItem('rd_senha', s); } catch (e) {} }
+
+  // JSONP: contorna o CORS do Apps Script
+  var contador = 0;
+  function chamar(params, ok) {
+    var c = getCfg();
+    if (!c.url || !c.senha) { $('cfg').classList.remove('hidden'); aviso('Preencha a conexão.', true); return; }
+    var nome = 'rdcb' + (++contador) + '_' + Date.now();
+    var q = Object.assign({}, params, { senha: c.senha, callback: nome });
+    var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+    var s = document.createElement('script');
+    var fim = setTimeout(function () { limpar(); aviso('Tempo esgotado. Confira a URL e a implantação.', true); }, 20000);
+    function limpar() { clearTimeout(fim); delete window[nome]; if (s.parentNode) s.parentNode.removeChild(s); }
+    window[nome] = function (resp) {
+      limpar();
+      if (!resp || !resp.ok) { aviso((resp && resp.erro) || 'Erro', true); return; }
+      ok(resp);
+    };
+    s.onerror = function () { limpar(); aviso('Falha ao conectar.', true); };
+    s.src = c.url + (c.url.indexOf('?') === -1 ? '?' : '&') + qs;
+    document.body.appendChild(s);
+  }
+
+  function carregar() {
+    aviso('Carregando...');
+    chamar({ action: 'listar' }, function (r) {
+      estado.regras = r.regras || [];
+      estado.contas = r.contas || [];
+      desenhar(r.logs || []);
+      aviso('Atualizado');
+    });
+  }
+
+  function desenhar(logs) {
+    var sel = $('conta'), atual = sel.value;
+    sel.innerHTML = '<option value="*">Todas as contas</option>' + estado.contas.map(function (c) {
+      return '<option value="' + esc(c.nome) + '">' + esc(c.nome) + ' (' + esc(c.plataforma) + ')</option>';
+    }).join('');
+    if (atual) sel.value = atual;
+
+    $('regras').innerHTML = estado.regras.map(function (r) {
+      var ativa = String(r.ativo).toLowerCase() === 'sim';
+      return '<tr><td>' + esc(r.conta) + '</td><td>' + esc(r.palavra_chave) + '</td><td>' + esc(r.loja) + '</td><td><span class="tag">' + esc(r.gatilho) + '</span></td>' +
+        '<td class="' + (ativa ? 'on' : 'off') + '">' + (ativa ? 'Ativa' : 'Pausada') + '</td>' +
+        '<td><button class="sec" data-ed="' + r.linha + '">Editar</button> <button class="del" data-del="' + r.linha + '">Excluir</button></td></tr>';
+    }).join('') || '<tr><td colspan="6">Nenhuma regra ainda.</td></tr>';
+
+    $('logs').innerHTML = logs.map(function (l) {
+      return '<tr><td>' + esc(l.data) + '</td><td>' + esc(l.conta) + '</td><td>' + esc(l.usuario) + '</td><td>' + esc(l.texto) + '</td><td>' + esc(l.regra) + '</td><td>' + esc(l.status) + '</td></tr>';
+    }).join('') || '<tr><td colspan="6">Sem atividade ainda.</td></tr>';
+  }
+
+  function limparForm() {
+    ['linha', 'palavra', 'resposta', 'link'].forEach(function (i) { $(i).value = ''; });
+    $('tipo').value = 'contem'; $('gatilho').value = 'ambos'; $('ativo').value = 'sim';
+    $('tituloForm').textContent = 'Nova regra';
+  }
+
+  $('btnConfig').onclick = function () { $('cfg').classList.toggle('hidden'); };
+  $('btnSalvarCfg').onclick = function () { setCfg($('url').value.trim(), $('senha').value); $('cfg').classList.add('hidden'); carregar(); };
+  $('btnLimpar').onclick = limparForm;
+  $('btnSalvar').onclick = function () {
+    chamar({
+      action: 'salvar', linha: $('linha').value, conta: $('conta').value, palavra_chave: $('palavra').value.trim(),
+      tipo: $('tipo').value, gatilho: $('gatilho').value, resposta: $('resposta').value, link: $('link').value.trim(),
+      loja: $('loja').value, ativo: $('ativo').value
+    }, function () { limparForm(); carregar(); aviso('Regra salva'); });
+  };
+
+  $('regras').onclick = function (e) {
+    var ed = e.target.getAttribute('data-ed'), del = e.target.getAttribute('data-del');
+    if (ed) {
+      var r = estado.regras.filter(function (x) { return String(x.linha) === ed; })[0];
+      if (!r) return;
+      $('linha').value = r.linha; $('conta').value = r.conta || '*'; $('palavra').value = r.palavra_chave;
+      $('tipo').value = r.tipo || 'contem'; $('gatilho').value = r.gatilho || 'ambos';
+      $('resposta').value = r.resposta; $('link').value = r.link; $('loja').value = r.loja || 'Amazon';
+      $('ativo').value = String(r.ativo).toLowerCase() === 'sim' ? 'sim' : 'nao';
+      $('tituloForm').textContent = 'Editando regra (linha ' + r.linha + ')';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (del && confirm('Excluir esta regra?')) {
+      chamar({ action: 'excluir', linha: del }, function () { carregar(); });
+    }
+  };
+
+  var c = getCfg();
+  $('url').value = c.url; $('senha').value = c.senha;
+  if (c.url && c.senha) carregar(); else $('cfg').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
