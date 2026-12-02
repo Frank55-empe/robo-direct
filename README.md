@@ -63,6 +63,10 @@ Dica: o repositório pode ser público, porque nenhum segredo fica nele. A URL e
 
 ### Parte 3: Instagram (a parte mais chata, é só burocracia da Meta)
 
+**Qual tela você tem?** O painel da Meta hoje mostra o caminho **API setup with Unified Login** (tela com "1. Configure seu app / Criar nova configuração", token de usuário do sistema que nunca expira, host graph.facebook.com). O código já vem preparado para ele, que é o modo padrão. Se o seu painel tiver **API setup with Instagram Login** (token de 60 dias, host graph.instagram.com), crie na aba Config a linha `modo_api` com o valor `instagram_login`. Nos dois casos o restante do robô é igual.
+
+No modo unificado: crie uma configuração (Criar nova configuração), atribua a função de **Testador do Instagram** a cada perfil na aba Funções e aceite o convite no Instagram, gere o token no passo 2, descubra os IDs rodando `listarContasInstagram`, e configure o webhook no passo 3 (Callback URL e Verify token). Fonte: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide
+
 Requisitos: cada perfil precisa ser conta **Profissional** (Empresa ou Criador).
 
 1. Entre em https://developers.facebook.com/apps e crie um app do tipo **Business**.
