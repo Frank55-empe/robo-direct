@@ -45,6 +45,7 @@
   .teste .resultado { font-size:12px; margin-top:6px; line-height:1.5; word-break:break-word; }
   .teste .resultado.ok { color:var(--ok); }
   .teste .resultado.fail { color:var(--err); }
+  .teste .resultado.pre { white-space:pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:11.5px; line-height:1.6; margin-top:8px; }
   .badge { font-size:11px; padding:3px 9px; border-radius:99px; background:#2a2f3a; color:var(--mut); white-space:nowrap; }
   .badge.ok { background:rgba(62,207,142,.15); color:var(--ok); }
   .badge.fail { background:rgba(255,107,107,.15); color:var(--err); }
@@ -785,6 +786,59 @@
             : 'Nenhum reel cadastrado. O robô usará regra ou menu de lojas.'
         };
       }
+    },
+    {
+      id: 'idnumerico', grupo: 'Dados',
+      nome: 'IDs gravados como número',
+      esperado: 'Nenhum ID numérico. Toda linha listada aqui precisa ser redigitada.',
+      acao: { action: 'idsNumericos' },
+      pre: true,
+      valida: function (r) {
+        var alvos = r.alvos || [];
+        var total = r.total || 0;
+
+        if (!alvos.length) {
+          return { ok: false, det: 'A verificação não retornou nenhuma aba.' };
+        }
+
+        if (!total) {
+          var limpo = ['Nenhum ID gravado como número.'];
+          alvos.forEach(function (a) {
+            limpo.push('  ' + a.aba + '.' + a.campo + ': ' +
+              (!a.existe ? 'aba ausente' : 'limpo, ' + a.total + ' valor(es) numérico(s)'));
+          });
+          return { ok: true, det: limpo.join('\n') };
+        }
+
+        var linhas = [
+          'ATENÇÃO: ' + total + ' valor(es) gravado(s) como número no Sheets.',
+          'Formatar a coluna como texto não devolve os dígitos perdidos.',
+          ''
+        ];
+
+        alvos.forEach(function (a) {
+          if (!a.itens || !a.itens.length) return;
+
+          linhas.push('── ' + a.aba + ' · coluna ' + a.campo + ' ──');
+
+          a.itens.forEach(function (t) {
+            var perda = t.notacaoCientifica ? 'PERDA VISÍVEL' : 'PERDA PROVÁVEL';
+            linhas.push('  linha ' + t.linha + '  →  ' + t.exibicao +
+              '   [' + t.digitos + ' dígitos | formato ' + t.formato + ' | ' + perda + ']');
+            linhas.push('    gravado como: ' + t.comoNumero);
+
+            var ctx = t.contexto || {};
+            var partes = [];
+            Object.keys(ctx).forEach(function (k) { partes.push(k + ': ' + ctx[k]); });
+            if (partes.length) linhas.push('    contexto: ' + partes.join(' | '));
+
+            linhas.push('');
+          });
+        });
+
+        linhas.push('Para corrigir: Reels e links > Buscar últimos 25 posts > Usar.');
+        return { ok: false, det: linhas.join('\n') };
+      }
     }
   ];
 
@@ -843,10 +897,10 @@
     b.textContent = texto;
   }
 
-  function resultado(id, texto, erro) {
+  function resultado(id, texto, erro, pre) {
     var d = $('res-' + id);
     if (!d) return;
-    d.className = 'resultado' + (erro === true ? ' fail' : erro === false ? ' ok' : '');
+    d.className = 'resultado' + (erro === true ? ' fail' : erro === false ? ' ok' : '') + (pre ? ' pre' : '');
     d.textContent = texto;
   }
 
@@ -862,15 +916,15 @@
       }
       if (t.informativo) {
         badge(t.id, 'ok', 'info');
-        resultado(t.id, v.det, null);
+        resultado(t.id, v.det, null, t.pre);
       } else {
         badge(t.id, v.ok ? 'ok' : 'fail', v.ok ? 'OK' : 'FALHOU');
-        resultado(t.id, v.det, v.ok ? false : true);
+        resultado(t.id, v.det, v.ok ? false : true, t.pre);
       }
       proximo();
     }, t.ms || 25000, function (erro) {
       badge(t.id, 'fail', 'FALHOU');
-      resultado(t.id, erro, true);
+      resultado(t.id, erro, true, t.pre);
       proximo();
     });
   }
