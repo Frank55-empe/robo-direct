@@ -30,6 +30,14 @@
   .tabela { overflow-x:auto; }
   #msg { font-size:13px; color:var(--mut); }
   .hidden { display:none; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { background:transparent; border:1px solid var(--line); color:var(--mut); padding:8px 14px; }
+  .tabs button.ativo { background:var(--pri); border-color:var(--pri); color:#fff; }
+  .dica { font-size:12px; color:var(--mut); margin-top:8px; line-height:1.5; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; word-break:break-all; }
+  .reel-item { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); }
+  .reel-item:last-child { border-bottom:0; }
+  .reel-item small { display:block; color:var(--mut); font-size:11px; }
 </style>
 </head>
 <body>
@@ -47,88 +55,204 @@
     <label>Senha do painel (aba Config da planilha, chave senha_painel)</label>
     <input id="senha" type="password">
     <div class="acoes"><button id="btnSalvarCfg">Salvar e carregar</button></div>
+    <p class="dica">A URL e a senha ficam salvas apenas neste navegador. Em computador compartilhado, use uma janela privada.</p>
   </section>
 
-  <section class="card">
-    <h2 id="tituloForm">Nova regra</h2>
-    <input type="hidden" id="linha">
-    <div class="row">
-      <div><label>Conta</label><select id="conta"></select></div>
-      <div><label>Loja</label>
-        <select id="loja">
-          <option>Amazon</option><option>Mercado Livre</option><option>Shopee</option><option>Outra</option>
-        </select>
-      </div>
-      <div><label>Tipo de busca</label>
-        <select id="tipo"><option value="contem">Contém a palavra</option><option value="igual">Mensagem igual</option></select>
-      </div>
-      <div><label>Onde dispara</label>
-        <select id="gatilho"><option value="ambos">Direct e comentário</option><option value="dm">Só direct</option><option value="comentario">Só comentário</option></select>
-      </div>
-    </div>
-    <label>Palavras-chave (separe por vírgula)</label>
-    <input id="palavra" placeholder="fone, headset, quero">
-    <label>Mensagem (use {link} e {loja})</label>
-    <textarea id="resposta" placeholder="Oi! Aqui está o link:&#10;{link}"></textarea>
-    <label>Link de afiliado</label>
-    <input id="link" placeholder="https://...">
-    <label>Status</label>
-    <select id="ativo"><option value="sim">Ativa</option><option value="nao">Pausada</option></select>
-    <div class="acoes">
-      <button id="btnSalvar">Salvar regra</button>
-      <button class="sec" id="btnLimpar">Limpar</button>
-    </div>
-  </section>
+  <nav class="tabs">
+    <button data-aba="regras" class="ativo">Regras</button>
+    <button data-aba="reels">Reels e links</button>
+    <button data-aba="contas">Contas</button>
+    <button data-aba="logs">Atividade</button>
+  </nav>
 
-  <section class="card">
-    <h2>Regras</h2>
-    <div class="tabela">
-      <table>
-        <thead><tr><th>Conta</th><th>Palavras</th><th>Loja</th><th>Onde</th><th>Status</th><th></th></tr></thead>
-        <tbody id="regras"></tbody>
-      </table>
-    </div>
-  </section>
+  <!-- ================= REGRAS ================= -->
+  <div id="aba-regras">
+    <section class="card">
+      <h2 id="tituloForm">Nova regra</h2>
+      <input type="hidden" id="linha">
+      <div class="row">
+        <div><label>Conta</label><select id="conta"></select></div>
+        <div><label>Loja</label>
+          <select id="loja">
+            <option>Amazon</option><option>Mercado Livre</option><option>Shopee</option><option>Outra</option>
+          </select>
+        </div>
+        <div><label>Tipo de busca</label>
+          <select id="tipo"><option value="contem">Contém a palavra</option><option value="igual">Mensagem igual</option></select>
+        </div>
+        <div><label>Onde dispara</label>
+          <select id="gatilho"><option value="ambos">Direct e comentário</option><option value="dm">Só direct</option><option value="comentario">Só comentário</option></select>
+        </div>
+      </div>
+      <label>Palavras-chave (separe por vírgula)</label>
+      <input id="palavra" placeholder="fone, headset, quero">
+      <label>Mensagem (use {link} e {loja})</label>
+      <textarea id="resposta" placeholder="Oi! Aqui está o link:&#10;{link}"></textarea>
+      <label>Link de afiliado</label>
+      <input id="link" placeholder="https://s.shopee.com.br/...">
+      <label>Status</label>
+      <select id="ativo"><option value="sim">Ativa</option><option value="nao">Pausada</option></select>
+      <div class="acoes">
+        <button id="btnSalvar">Salvar regra</button>
+        <button class="sec" id="btnLimpar">Limpar</button>
+      </div>
+      <p class="dica">Regra com conta <b>*</b> vale para todos os perfis. Regra com nome de perfil tem prioridade. Se nenhuma regra casar, o robô envia o link do reel cadastrado em <b>Reels e links</b>; se também não houver, ele pergunta qual loja a pessoa quer.</p>
+    </section>
 
-  <section class="card">
-    <h2>Últimas atividades</h2>
-    <div class="tabela">
-      <table>
-        <thead><tr><th>Quando</th><th>Conta</th><th>Usuário</th><th>Mensagem</th><th>Regra</th><th>Status</th></tr></thead>
-        <tbody id="logs"></tbody>
-      </table>
-    </div>
-  </section>
+    <section class="card">
+      <h2>Regras cadastradas</h2>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Conta</th><th>Palavras</th><th>Loja</th><th>Onde</th><th>Status</th><th></th></tr></thead>
+          <tbody id="regras"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= REELS ================= -->
+  <div id="aba-reels" class="hidden">
+    <section class="card">
+      <h2 id="tituloPost">Novo reel com link</h2>
+      <input type="hidden" id="postLinha">
+      <div class="row">
+        <div><label>media_id do reel</label><input id="mediaId" placeholder="17912345678901234" inputmode="numeric"></div>
+        <div><label>Conta</label><select id="postConta"></select></div>
+        <div><label>Loja</label>
+          <select id="postLoja">
+            <option>Amazon</option><option>Mercado Livre</option><option>Shopee</option><option>Outra</option>
+          </select>
+        </div>
+        <div><label>Status</label>
+          <select id="postAtivo"><option value="sim">Ativa</option><option value="nao">Pausada</option></select>
+        </div>
+      </div>
+      <label>Título (só para você identificar)</label>
+      <input id="postTitulo" placeholder="Reel do fone bluetooth">
+      <label>Link que será enviado</label>
+      <input id="postLink" placeholder="https://s.shopee.com.br/...">
+      <div class="acoes">
+        <button id="btnSalvarPost">Salvar reel</button>
+        <button class="sec" id="btnLimparPost">Limpar</button>
+      </div>
+      <p class="dica">Quando alguém comentar ou responder a este reel, o robô envia este link em vez da regra genérica.</p>
+    </section>
+
+    <section class="card">
+      <h2>Descobrir reels do perfil</h2>
+      <div class="acoes"><button class="sec" id="btnDescobrir">Buscar últimos 25 posts</button></div>
+      <div id="listaReels"></div>
+      <p class="dica">Clique em <b>Usar</b> para preencher o media_id e a conta automaticamente. A busca consulta a Meta e pode levar alguns segundos.</p>
+    </section>
+
+    <section class="card">
+      <h2>Reels cadastrados</h2>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>media_id</th><th>Conta</th><th>Título</th><th>Link</th><th>Loja</th><th>Status</th><th></th></tr></thead>
+          <tbody id="posts"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= CONTAS ================= -->
+  <div id="aba-contas" class="hidden">
+    <section class="card">
+      <h2>Contas conectadas</h2>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>ID</th><th>Nome</th><th>Plataforma</th><th>Status</th></tr></thead>
+          <tbody id="contasTab"></tbody>
+        </table>
+      </div>
+      <p class="dica">Os IDs e tokens são editados na aba <b>Contas</b> da planilha. Por segurança, o token nunca aparece aqui.</p>
+    </section>
+  </div>
+
+  <!-- ================= LOGS ================= -->
+  <div id="aba-logs" class="hidden">
+    <section class="card">
+      <h2>Últimas atividades</h2>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Quando</th><th>Conta</th><th>Usuário</th><th>Mensagem</th><th>Regra</th><th>Status</th></tr></thead>
+          <tbody id="logs"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </main>
 
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var estado = { regras: [], contas: [] };
+  var estado = { regras: [], contas: [], posts: [] };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function aviso(t, erro) { var m = $('msg'); m.textContent = t; m.style.color = erro ? 'var(--err)' : 'var(--mut)'; }
-  function getCfg() { try { return { url: localStorage.getItem('rd_url') || '', senha: localStorage.getItem('rd_senha') || '' }; } catch (e) { return { url: '', senha: '' }; } }
-  function setCfg(u, s) { try { localStorage.setItem('rd_url', u); localStorage.setItem('rd_senha', s); } catch (e) {} }
 
-  // JSONP: contorna o CORS do Apps Script
+  function aviso(t, erro) {
+    var m = $('msg');
+    m.textContent = t;
+    m.style.color = erro ? 'var(--err)' : 'var(--mut)';
+  }
+
+  // Prioriza o que esta no campo visivel; localStorage e apenas fallback
+  function getCfg() {
+    try {
+      var u = $('url') ? $('url').value.trim() : '';
+      var s = $('senha') ? $('senha').value : '';
+      if (u && s) return { url: u, senha: s };
+      return {
+        url: localStorage.getItem('rd_url') || '',
+        senha: localStorage.getItem('rd_senha') || ''
+      };
+    } catch (e) {
+      return { url: '', senha: '' };
+    }
+  }
+
+  function setCfg(u, s) {
+    try {
+      localStorage.setItem('rd_url', u);
+      localStorage.setItem('rd_senha', s);
+    } catch (e) {}
+  }
+
+  // JSONP: contorna o CORS do Apps Script. ms opcional para chamadas lentas.
   var contador = 0;
-  function chamar(params, ok) {
+  function chamar(params, ok, ms) {
     var c = getCfg();
-    if (!c.url || !c.senha) { $('cfg').classList.remove('hidden'); aviso('Preencha a conexão.', true); return; }
+    if (!c.url || !c.senha) {
+      $('cfg').classList.remove('hidden');
+      aviso('Preencha a conexão.', true);
+      return;
+    }
     var nome = 'rdcb' + (++contador) + '_' + Date.now();
     var q = Object.assign({}, params, { senha: c.senha, callback: nome });
-    var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+    var qs = Object.keys(q).map(function (k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]);
+    }).join('&');
     var s = document.createElement('script');
-    var fim = setTimeout(function () { limpar(); aviso('Tempo esgotado. Confira a URL e a implantação.', true); }, 20000);
-    function limpar() { clearTimeout(fim); delete window[nome]; if (s.parentNode) s.parentNode.removeChild(s); }
+    var fim = setTimeout(function () {
+      limpar();
+      aviso('Tempo esgotado. Se for a busca de reels, tente de novo; a Meta pode estar lenta.', true);
+    }, ms || 20000);
+    function limpar() {
+      clearTimeout(fim);
+      delete window[nome];
+      if (s.parentNode) s.parentNode.removeChild(s);
+    }
     window[nome] = function (resp) {
       limpar();
-      if (!resp || !resp.ok) { aviso((resp && resp.erro) || 'Erro', true); return; }
+      if (!resp || !resp.ok) {
+        aviso((resp && resp.erro) || 'Erro', true);
+        return;
+      }
       ok(resp);
     };
     s.onerror = function () { limpar(); aviso('Falha ao conectar.', true); };
@@ -136,71 +260,231 @@
     document.body.appendChild(s);
   }
 
-  function carregar() {
+  function carregar(mensagemFinal) {
     aviso('Carregando...');
     chamar({ action: 'listar' }, function (r) {
       estado.regras = r.regras || [];
       estado.contas = r.contas || [];
+      estado.posts = r.posts || [];
       desenhar(r.logs || []);
-      aviso('Atualizado');
+      aviso(mensagemFinal || 'Atualizado');
     });
   }
 
-  function desenhar(logs) {
-    var sel = $('conta'), atual = sel.value;
-    sel.innerHTML = '<option value="*">Todas as contas</option>' + estado.contas.map(function (c) {
+  // Preserva valores fora da lista de opcoes ao editar
+  function preencherSelect(select, valor) {
+    var v = String(valor || '').trim();
+    if (!v) {
+      if (select.options.length) select.value = select.options[0].value;
+      return;
+    }
+    var existe = Array.prototype.some.call(select.options, function (o) { return o.value === v; });
+    if (!existe) {
+      var opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      select.appendChild(opt);
+    }
+    select.value = v;
+  }
+
+  function opcoesConta(select, atual) {
+    select.innerHTML = '<option value="*">Todas as contas</option>' + estado.contas.map(function (c) {
       return '<option value="' + esc(c.nome) + '">' + esc(c.nome) + ' (' + esc(c.plataforma) + ')</option>';
     }).join('');
-    if (atual) sel.value = atual;
+    if (atual) preencherSelect(select, atual);
+  }
+
+  function desenhar(logs) {
+    opcoesConta($('conta'), $('conta').value);
+    opcoesConta($('postConta'), $('postConta').value);
 
     $('regras').innerHTML = estado.regras.map(function (r) {
       var ativa = String(r.ativo).toLowerCase() === 'sim';
-      return '<tr><td>' + esc(r.conta) + '</td><td>' + esc(r.palavra_chave) + '</td><td>' + esc(r.loja) + '</td><td><span class="tag">' + esc(r.gatilho) + '</span></td>' +
+      return '<tr><td>' + esc(r.conta) + '</td><td>' + esc(r.palavra_chave) + '</td><td>' + esc(r.loja) + '</td>' +
+        '<td><span class="tag">' + esc(r.gatilho) + '</span></td>' +
         '<td class="' + (ativa ? 'on' : 'off') + '">' + (ativa ? 'Ativa' : 'Pausada') + '</td>' +
         '<td><button class="sec" data-ed="' + r.linha + '">Editar</button> <button class="del" data-del="' + r.linha + '">Excluir</button></td></tr>';
     }).join('') || '<tr><td colspan="6">Nenhuma regra ainda.</td></tr>';
 
+    $('posts').innerHTML = estado.posts.map(function (p) {
+      var ativa = String(p.ativo).toLowerCase() === 'sim';
+      return '<tr><td class="mono">' + esc(p.media_id) + '</td><td>' + esc(p.conta) + '</td>' +
+        '<td>' + esc(p.titulo) + '</td><td class="mono">' + esc(p.link) + '</td><td>' + esc(p.loja) + '</td>' +
+        '<td class="' + (ativa ? 'on' : 'off') + '">' + (ativa ? 'Ativa' : 'Pausada') + '</td>' +
+        '<td><button class="sec" data-edp="' + p.linha + '">Editar</button> <button class="del" data-delp="' + p.linha + '">Excluir</button></td></tr>';
+    }).join('') || '<tr><td colspan="7">Nenhum reel cadastrado. Enquanto isso, o robô pergunta qual loja a pessoa quer.</td></tr>';
+
+    $('contasTab').innerHTML = estado.contas.map(function (c) {
+      var ativa = String(c.ativo).toLowerCase() === 'sim';
+      return '<tr><td class="mono">' + esc(c.id_conta) + '</td><td>' + esc(c.nome) + '</td><td>' + esc(c.plataforma) + '</td>' +
+        '<td class="' + (ativa ? 'on' : 'off') + '">' + (ativa ? 'Ativa' : 'Pausada') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">Nenhuma conta.</td></tr>';
+
     $('logs').innerHTML = logs.map(function (l) {
-      return '<tr><td>' + esc(l.data) + '</td><td>' + esc(l.conta) + '</td><td>' + esc(l.usuario) + '</td><td>' + esc(l.texto) + '</td><td>' + esc(l.regra) + '</td><td>' + esc(l.status) + '</td></tr>';
+      return '<tr><td>' + esc(l.data) + '</td><td>' + esc(l.conta) + '</td><td>' + esc(l.usuario) + '</td>' +
+        '<td>' + esc(l.texto) + '</td><td>' + esc(l.regra) + '</td><td>' + esc(l.status) + '</td></tr>';
     }).join('') || '<tr><td colspan="6">Sem atividade ainda.</td></tr>';
   }
 
   function limparForm() {
     ['linha', 'palavra', 'resposta', 'link'].forEach(function (i) { $(i).value = ''; });
-    $('tipo').value = 'contem'; $('gatilho').value = 'ambos'; $('ativo').value = 'sim';
+    $('tipo').value = 'contem';
+    $('gatilho').value = 'ambos';
+    $('ativo').value = 'sim';
     $('tituloForm').textContent = 'Nova regra';
   }
 
+  function limparFormPost() {
+    ['postLinha', 'mediaId', 'postTitulo', 'postLink'].forEach(function (i) { $(i).value = ''; });
+    $('postAtivo').value = 'sim';
+    $('tituloPost').textContent = 'Novo reel com link';
+  }
+
+  document.querySelector('.tabs').onclick = function (e) {
+    var b = e.target.closest('button[data-aba]');
+    if (!b) return;
+    var aba = b.getAttribute('data-aba');
+    ['regras', 'reels', 'contas', 'logs'].forEach(function (n) {
+      $('aba-' + n).classList.toggle('hidden', n !== aba);
+    });
+    document.querySelectorAll('.tabs button').forEach(function (x) {
+      x.classList.toggle('ativo', x === b);
+    });
+  };
+
   $('btnConfig').onclick = function () { $('cfg').classList.toggle('hidden'); };
-  $('btnSalvarCfg').onclick = function () { setCfg($('url').value.trim(), $('senha').value); $('cfg').classList.add('hidden'); carregar(); };
+
+  $('btnSalvarCfg').onclick = function () {
+    var u = $('url').value.trim();
+    var s = $('senha').value;
+    if (!u || !s) { aviso('Preencha a URL e a senha.', true); return; }
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/.test(u)) {
+      aviso('A URL deve ser a do App da Web, terminando em /exec.', true);
+      return;
+    }
+    setCfg(u, s);
+    $('cfg').classList.add('hidden');
+    carregar('Conectado');
+  };
+
   $('btnLimpar').onclick = limparForm;
+  $('btnLimparPost').onclick = limparFormPost;
+
   $('btnSalvar').onclick = function () {
+    var palavra = $('palavra').value.trim();
+    if (!palavra) { aviso('Informe ao menos uma palavra-chave.', true); return; }
     chamar({
-      action: 'salvar', linha: $('linha').value, conta: $('conta').value, palavra_chave: $('palavra').value.trim(),
-      tipo: $('tipo').value, gatilho: $('gatilho').value, resposta: $('resposta').value, link: $('link').value.trim(),
-      loja: $('loja').value, ativo: $('ativo').value
-    }, function () { limparForm(); carregar(); aviso('Regra salva'); });
+      action: 'salvar',
+      linha: $('linha').value,
+      conta: $('conta').value,
+      palavra_chave: palavra,
+      tipo: $('tipo').value,
+      gatilho: $('gatilho').value,
+      resposta: $('resposta').value,
+      link: $('link').value.trim(),
+      loja: $('loja').value,
+      ativo: $('ativo').value
+    }, function () { limparForm(); carregar('Regra salva'); });
+  };
+
+  $('btnSalvarPost').onclick = function () {
+    var mid = $('mediaId').value.trim();
+    var link = $('postLink').value.trim();
+    if (!mid) { aviso('Informe o media_id do reel.', true); return; }
+    if (!/^[0-9]{10,}$/.test(mid)) { aviso('O media_id tem só dígitos, geralmente 17. Confira.', true); return; }
+    if (!link) { aviso('Informe o link que será enviado.', true); return; }
+    if (!/^https?:\/\//i.test(link)) { aviso('O link precisa começar com http:// ou https://', true); return; }
+    chamar({
+      action: 'salvarPost',
+      linha: $('postLinha').value,
+      media_id: mid,
+      conta: $('postConta').value,
+      titulo: $('postTitulo').value.trim(),
+      link: link,
+      loja: $('postLoja').value,
+      ativo: $('postAtivo').value
+    }, function () { limparFormPost(); carregar('Reel salvo'); });
   };
 
   $('regras').onclick = function (e) {
-    var ed = e.target.getAttribute('data-ed'), del = e.target.getAttribute('data-del');
+    var ed = e.target.getAttribute('data-ed');
+    var del = e.target.getAttribute('data-del');
     if (ed) {
       var r = estado.regras.filter(function (x) { return String(x.linha) === ed; })[0];
       if (!r) return;
-      $('linha').value = r.linha; $('conta').value = r.conta || '*'; $('palavra').value = r.palavra_chave;
-      $('tipo').value = r.tipo || 'contem'; $('gatilho').value = r.gatilho || 'ambos';
-      $('resposta').value = r.resposta; $('link').value = r.link; $('loja').value = r.loja || 'Amazon';
+      $('linha').value = r.linha;
+      preencherSelect($('conta'), r.conta || '*');
+      $('palavra').value = r.palavra_chave;
+      $('tipo').value = r.tipo || 'contem';
+      $('gatilho').value = r.gatilho || 'ambos';
+      $('resposta').value = r.resposta;
+      $('link').value = r.link;
+      preencherSelect($('loja'), r.loja || 'Amazon');
       $('ativo').value = String(r.ativo).toLowerCase() === 'sim' ? 'sim' : 'nao';
       $('tituloForm').textContent = 'Editando regra (linha ' + r.linha + ')';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (del && confirm('Excluir esta regra?')) {
-      chamar({ action: 'excluir', linha: del }, function () { carregar(); });
+      chamar({ action: 'excluir', linha: del }, function () { carregar('Regra excluída'); });
     }
   };
 
+  $('posts').onclick = function (e) {
+    var ed = e.target.getAttribute('data-edp');
+    var del = e.target.getAttribute('data-delp');
+    if (ed) {
+      var p = estado.posts.filter(function (x) { return String(x.linha) === ed; })[0];
+      if (!p) return;
+      $('postLinha').value = p.linha;
+      $('mediaId').value = p.media_id;
+      preencherSelect($('postConta'), p.conta || '*');
+      $('postTitulo').value = p.titulo || '';
+      $('postLink').value = p.link || '';
+      preencherSelect($('postLoja'), p.loja || 'Amazon');
+      $('postAtivo').value = String(p.ativo).toLowerCase() === 'sim' ? 'sim' : 'nao';
+      $('tituloPost').textContent = 'Editando reel (linha ' + p.linha + ')';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (del && confirm('Excluir este reel?')) {
+      chamar({ action: 'excluirPost', linha: del }, function () { carregar('Reel excluído'); });
+    }
+  };
+
+  $('btnDescobrir').onclick = function () {
+    aviso('Buscando reels na Meta...');
+    $('listaReels').innerHTML = '';
+    chamar({ action: 'reels' }, function (r) {
+      var lista = r.reels || [];
+      if (!lista.length) {
+        $('listaReels').innerHTML = '<p class="dica">Nenhum post encontrado. Confira se a conta está ativa e o token válido.</p>';
+        aviso('Nada encontrado', true);
+        return;
+      }
+      $('listaReels').innerHTML = lista.map(function (m) {
+        var botao = m.media_id
+          ? '<button class="sec" data-usar="' + esc(m.media_id) + '" data-conta="' + esc(m.conta) + '" data-tit="' + esc(m.titulo || '') + '">Usar</button>'
+          : '';
+        return '<div class="reel-item"><div><span class="mono">' + esc(m.media_id || '(sem id)') + '</span>' +
+          '<small>' + esc(m.conta) + ' · ' + esc(m.titulo || '(sem legenda)') + '</small></div>' + botao + '</div>';
+      }).join('');
+      aviso('Reels carregados');
+    }, 45000);
+  };
+
+  $('listaReels').onclick = function (e) {
+    var b = e.target.closest('button[data-usar]');
+    if (!b) return;
+    $('mediaId').value = b.getAttribute('data-usar');
+    preencherSelect($('postConta'), b.getAttribute('data-conta'));
+    $('postTitulo').value = b.getAttribute('data-tit');
+    $('postLink').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   var c = getCfg();
-  $('url').value = c.url; $('senha').value = c.senha;
+  $('url').value = c.url;
+  $('senha').value = c.senha;
   if (c.url && c.senha) carregar(); else $('cfg').classList.remove('hidden');
 })();
 </script>
