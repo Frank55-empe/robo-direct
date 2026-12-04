@@ -55,6 +55,12 @@
   .manual input[type=checkbox] { width:auto; margin-top:2px; }
   .manual label { margin:0; font-size:13px; color:var(--txt); }
   .manual .esperado { font-size:12px; color:var(--mut); margin-top:2px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; }
+  .kpi { background:#0f1218; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .kpi .rotulo { font-size:11px; color:var(--mut); text-transform:uppercase; letter-spacing:.4px; }
+  .kpi .valor { font-size:22px; font-weight:600; margin-top:4px; }
+  .kpi .nota { font-size:11px; color:var(--mut); margin-top:4px; }
+  .lista-detalhes { margin:10px 0 0; padding-left:18px; font-size:12px; color:var(--mut); line-height:1.7; }
 </style>
 </head>
 <body>
@@ -81,9 +87,9 @@
     <button data-aba="contas">Contas</button>
     <button data-aba="logs">Atividade</button>
     <button data-aba="testes">Testes</button>
+    <button data-aba="retentativa">Retentativa</button>
   </nav>
 
-  <!-- ================= REGRAS ================= -->
   <div id="aba-regras">
     <section class="card">
       <h2 id="tituloForm">Nova regra</h2>
@@ -128,7 +134,6 @@
     </section>
   </div>
 
-  <!-- ================= REELS ================= -->
   <div id="aba-reels" class="hidden">
     <section class="card">
       <h2 id="tituloPost">Novo reel com link</h2>
@@ -174,7 +179,6 @@
     </section>
   </div>
 
-  <!-- ================= CONTAS ================= -->
   <div id="aba-contas" class="hidden">
     <section class="card">
       <h2>Contas conectadas</h2>
@@ -188,7 +192,6 @@
     </section>
   </div>
 
-  <!-- ================= LOGS ================= -->
   <div id="aba-logs" class="hidden">
     <section class="card">
       <h2>Últimas atividades</h2>
@@ -201,7 +204,6 @@
     </section>
   </div>
 
-  <!-- ================= TESTES ================= -->
   <div id="aba-testes" class="hidden">
     <section class="card">
       <h2>Verificação do sistema</h2>
@@ -234,6 +236,48 @@
       <h2>Testes manuais</h2>
       <p class="dica">Estes só você consegue fazer: exigem um direct ou comentário real. Marque conforme for confirmando. O estado fica salvo neste navegador.</p>
       <div id="listaManuais"></div>
+    </section>
+  </div>
+
+  <div id="aba-retentativa" class="hidden">
+    <section class="card">
+      <h2>Reprocessar falhas de envio</h2>
+      <p class="dica">O robô sempre responde 200 à Meta, então ela nunca reenvia. Mensagens que falharam ficam apenas na aba Logs e só saem de novo se você reprocessar aqui. A rotina relê os <b>FALHOU</b> das últimas 24 horas e reexecuta o motor de regras para cada pessoa — a resposta é recalculada, não copiada.</p>
+      <div class="row">
+        <div><label>Limite de envios nesta execução</label>
+          <input id="retryLimite" type="number" min="1" max="50" value="10" inputmode="numeric">
+        </div>
+      </div>
+      <div class="acoes">
+        <button class="sec" id="btnSimularRetry">Simular (sem enviar)</button>
+        <button id="btnRodarRetry">Reprocessar agora</button>
+        <button class="sec" id="btnLimparRetry">Limpar resumo</button>
+      </div>
+      <p class="dica">⚠️ A simulação não envia nada. O reprocessamento envia mensagem real para as pessoas das linhas FALHOU, por isso pede confirmação antes.</p>
+    </section>
+
+    <section class="card">
+      <h2>Resumo da última execução</h2>
+      <div id="retryResumo"><p class="dica">Nenhuma execução ainda nesta sessão.</p></div>
+    </section>
+
+    <section class="card">
+      <h2>O que pode e o que não pode ser repetido</h2>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Situação</th><th>Retenta?</th><th>Motivo</th></tr></thead>
+          <tbody>
+            <tr><td>Direct do Instagram</td><td class="on">Sim</td><td>O ID do remetente é o destino</td></tr>
+            <tr><td>Direct do WhatsApp</td><td class="on">Sim</td><td>O telefone é extraído do log</td></tr>
+            <tr><td>Telegram com ID numérico</td><td class="on">Sim</td><td>chat_id privado coincide com from.id</td></tr>
+            <tr><td>Comentário do Instagram</td><td class="off">Não</td><td>O destino era comment_id, que não é registrado — e a Meta aceita só 1 resposta privada por comentário</td></tr>
+            <tr><td>Falha com mais de 24h</td><td class="off">Não</td><td>Fora da janela de mensagem da Meta</td></tr>
+            <tr><td>Erro 368 (link bloqueado)</td><td class="off">Não resolve</td><td>O bloqueio é do domínio, não da entrega — troque o link</td></tr>
+            <tr><td>Linha já retentada 3 vezes</td><td class="off">Não</td><td>Controle na aba Retentativas</td></tr>
+            <tr><td>Falha de link do reel</td><td class="off">Não repete o link</td><td>O media_id não vai para o log; cai no menu de lojas</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </div>
 </main>
@@ -276,7 +320,6 @@
     } catch (e) {}
   }
 
-  // JSONP: contorna o CORS do Apps Script.
   var contador = 0;
   function chamar(params, ok, ms, erroCb) {
     var c = getCfg();
@@ -294,7 +337,7 @@
     var s = document.createElement('script');
     var fim = setTimeout(function () {
       limpar();
-      var msg = 'Tempo esgotado. Se for a busca de reels, tente de novo; a Meta pode estar lenta.';
+      var msg = 'Tempo esgotado. Se for a busca de reels ou o reprocessamento, tente de novo; a Meta pode estar lenta.';
       if (erroCb) { erroCb(msg); return; }
       aviso(msg, true);
     }, ms || 20000);
@@ -406,7 +449,7 @@
     var b = e.target.closest('button[data-aba]');
     if (!b) return;
     var aba = b.getAttribute('data-aba');
-    ['regras', 'reels', 'contas', 'logs', 'testes'].forEach(function (n) {
+    ['regras', 'reels', 'contas', 'logs', 'testes', 'retentativa'].forEach(function (n) {
       $('aba-' + n).classList.toggle('hidden', n !== aba);
     });
     document.querySelectorAll('.tabs button').forEach(function (x) {
@@ -560,8 +603,8 @@
     },
     {
       id: 'abas', grupo: 'Backend',
-      nome: 'As cinco abas existem',
-      esperado: 'Contas, Regras, Logs, Config e Posts presentes.',
+      nome: 'As seis abas existem',
+      esperado: 'Contas, Regras, Logs, Config, Posts e Retentativas presentes.',
       acao: { action: 'status' },
       valida: function (r) {
         var c = r.config || {};
@@ -573,6 +616,48 @@
               ', senha ' + (c.senhaPainel ? 'ok' : 'AUSENTE') +
               ', resposta padrão ' + (c.respostaPadrao ? 'ok' : 'AUSENTE')
         };
+      }
+    },
+    {
+      id: 'formato', grupo: 'Backend',
+      nome: 'Aba Retentativas existe e está em formato texto',
+      esperado: 'Aba presente e coluna chave_log formatada como texto (@), sem ID numérico.',
+      acao: { action: 'formatoTexto' },
+      valida: function (r) {
+        var lista = r.colunas || [];
+        var retry = null;
+        var ruins = [];
+
+        lista.forEach(function (c) {
+          if (c.aba === 'Retentativas') retry = c;
+          if (!c.existe || !c.texto) ruins.push(c);
+        });
+
+        if (!retry) {
+          return { ok: false, det: 'A verificação não retornou a aba Retentativas.' };
+        }
+        if (!retry.existe) {
+          return { ok: false, det: 'Aba Retentativas não existe. Rode configurarPlanilha e reimplante o app.' };
+        }
+
+        var avisoNumerico = retry.numericos > 0
+          ? ' | Atenção: ' + retry.numericos + ' célula(s) com valor numérico'
+          : '';
+
+        if (!ruins.length) {
+          return {
+            ok: true,
+            det: 'Retentativas OK em ' + retry.detalhe +
+              '. Todas as colunas de ID em texto.' + avisoNumerico
+          };
+        }
+
+        var partes = ruins.map(function (c) {
+          if (!c.existe) return c.aba + ': aba ausente';
+          return c.aba + '.' + c.campo + ': formato não é texto (' + c.detalhe + ')';
+        });
+
+        return { ok: false, det: partes.join(' | ') + avisoNumerico };
       }
     },
     {
@@ -876,6 +961,89 @@
   };
 
   montarTestes();
+
+  /* ===================== TELA DE RETENTATIVA ===================== */
+
+  function numeroOu(valor, padrao) {
+    var n = parseInt(valor, 10);
+    return isNaN(n) || n < 1 ? padrao : n;
+  }
+
+  function desenharResumoRetry(r) {
+    var simulacao = !!r.simulacao;
+    var kpis = [
+      ['Falhas no log', r.falhas_no_log || 0, 'linhas com FALHOU'],
+      ['Elegíveis', r.elegiveis || 0, 'podem ser retentadas'],
+      [simulacao ? 'Seriam enviadas' : 'Enviadas', r.enviadas || 0, simulacao ? 'nada foi enviado' : 'com sucesso'],
+      ['Falharam', r.falharam || 0, 'seguiram falhando'],
+      ['Ignoradas', r.ignoradas || 0, 'fora da janela ou já tratadas']
+    ];
+
+    var html = '<div class="kpis">' + kpis.map(function (k) {
+      return '<div class="kpi">' +
+        '<div class="rotulo">' + esc(k[0]) + '</div>' +
+        '<div class="valor">' + esc(k[1]) + '</div>' +
+        '<div class="nota">' + esc(k[2]) + '</div>' +
+        '</div>';
+    }).join('') + '</div>';
+
+    html += '<p class="dica">' + (simulacao
+      ? 'Simulação: nenhuma mensagem foi enviada.'
+      : 'Execução real: as mensagens acima foram tentadas agora.') + '</p>';
+
+    if (r.detalhes && r.detalhes.length) {
+      html += '<ul class="lista-detalhes">' + r.detalhes.map(function (d) {
+        return '<li>' + esc(d) + '</li>';
+      }).join('') + '</ul>';
+    } else {
+      html += '<p class="dica">Nenhum detalhe retornado. Se "Falhas no log" for 0, não há FALHOU registrado. ' +
+        'Se houver falhas e "Elegíveis" for 0, todas estão fora da janela de 24h ou já foram retentadas.</p>';
+    }
+
+    $('retryResumo').innerHTML = html;
+  }
+
+  function rodarRetry(simular) {
+    var limite = numeroOu($('retryLimite').value, 10);
+    $('retryResumo').innerHTML = '<p class="dica">' +
+      (simular ? 'Simulando...' : 'Reprocessando...') +
+      ' Isso pode levar até um minuto.</p>';
+    aviso(simular ? 'Simulando retentativa...' : 'Reprocessando...');
+
+    chamar(
+      { action: 'retentativa', simular: simular ? '1' : '0', limite: limite },
+      function (r) {
+        desenharResumoRetry(r);
+        if (simular) {
+          aviso('Simulação concluída');
+        } else {
+          carregar('Reprocessamento concluído');
+        }
+      },
+      simular ? 60000 : 150000,
+      function (erro) {
+        $('retryResumo').innerHTML = '<p class="dica" style="color:var(--err)">Erro: ' + esc(erro) + '</p>';
+        aviso('Falha na retentativa', true);
+      }
+    );
+  }
+
+  $('btnSimularRetry').onclick = function () { rodarRetry(true); };
+
+  $('btnRodarRetry').onclick = function () {
+    var limite = numeroOu($('retryLimite').value, 10);
+    var ok = confirm(
+      'Reprocessar agora envia mensagem REAL para as pessoas das linhas FALHOU ' +
+      'das últimas 24 horas, até ' + limite + ' envios.\n\nConfirmar?'
+    );
+    if (!ok) return;
+    rodarRetry(false);
+  };
+
+  $('btnLimparRetry').onclick = function () {
+    $('retryResumo').innerHTML = '<p class="dica">Nenhuma execução ainda nesta sessão.</p>';
+    aviso('Resumo limpo');
+  };
 
   /* ===================== INICIALIZAÇÃO ===================== */
 
