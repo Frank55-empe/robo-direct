@@ -38,6 +38,23 @@
   .reel-item { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); }
   .reel-item:last-child { border-bottom:0; }
   .reel-item small { display:block; color:var(--mut); font-size:11px; }
+  .teste { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:start; padding:12px 0; border-bottom:1px solid var(--line); }
+  .teste:last-child { border-bottom:0; }
+  .teste .nome { font-size:13px; }
+  .teste .esperado { font-size:12px; color:var(--mut); margin-top:3px; line-height:1.45; }
+  .teste .resultado { font-size:12px; margin-top:6px; line-height:1.5; word-break:break-word; }
+  .teste .resultado.ok { color:var(--ok); }
+  .teste .resultado.fail { color:var(--err); }
+  .badge { font-size:11px; padding:3px 9px; border-radius:99px; background:#2a2f3a; color:var(--mut); white-space:nowrap; }
+  .badge.ok { background:rgba(62,207,142,.15); color:var(--ok); }
+  .badge.fail { background:rgba(255,107,107,.15); color:var(--err); }
+  .badge.run { background:rgba(108,140,255,.15); color:var(--pri); }
+  .resultado-pre { white-space:pre-wrap; font-size:12px; color:var(--mut); margin:10px 0 0; padding:10px; background:#0f1218; border:1px solid var(--line); border-radius:8px; min-height:20px; }
+  .manual { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); }
+  .manual:last-child { border-bottom:0; }
+  .manual input[type=checkbox] { width:auto; margin-top:2px; }
+  .manual label { margin:0; font-size:13px; color:var(--txt); }
+  .manual .esperado { font-size:12px; color:var(--mut); margin-top:2px; }
 </style>
 </head>
 <body>
@@ -63,6 +80,7 @@
     <button data-aba="reels">Reels e links</button>
     <button data-aba="contas">Contas</button>
     <button data-aba="logs">Atividade</button>
+    <button data-aba="testes">Testes</button>
   </nav>
 
   <!-- ================= REGRAS ================= -->
@@ -182,6 +200,42 @@
       </div>
     </section>
   </div>
+
+  <!-- ================= TESTES ================= -->
+  <div id="aba-testes" class="hidden">
+    <section class="card">
+      <h2>Verificação do sistema</h2>
+      <div class="acoes">
+        <button id="btnRodarTudo">Rodar todos os testes</button>
+        <button class="sec" id="btnLimparTestes">Limpar resultados</button>
+      </div>
+      <p class="dica">Os testes consultam o Apps Script e a Meta de verdade, sem enviar mensagem para clientes. O teste de webhooks reinscreve os perfis nos campos de mensagem e comentário, o que é seguro e pode ser repetido.</p>
+    </section>
+
+    <div id="listaTestes"></div>
+
+    <section class="card">
+      <h2>Testar uma mensagem</h2>
+      <label>Texto que a pessoa enviaria no direct</label>
+      <input id="testePalavra" placeholder="quero o fone">
+      <div class="acoes"><button id="btnTestarPalavra">Testar</button></div>
+      <pre id="resPalavra" class="resultado-pre"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Testar um reel</h2>
+      <label>media_id do reel</label>
+      <input id="testeMedia" placeholder="17912345678901234" inputmode="numeric">
+      <div class="acoes"><button id="btnTestarMedia">Testar</button></div>
+      <pre id="resMedia" class="resultado-pre"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Testes manuais</h2>
+      <p class="dica">Estes só você consegue fazer: exigem um direct ou comentário real. Marque conforme for confirmando. O estado fica salvo neste navegador.</p>
+      <div id="listaManuais"></div>
+    </section>
+  </div>
 </main>
 
 <script>
@@ -201,7 +255,6 @@
     m.style.color = erro ? 'var(--err)' : 'var(--mut)';
   }
 
-  // Prioriza o que esta no campo visivel; localStorage e apenas fallback
   function getCfg() {
     try {
       var u = $('url') ? $('url').value.trim() : '';
@@ -223,13 +276,14 @@
     } catch (e) {}
   }
 
-  // JSONP: contorna o CORS do Apps Script. ms opcional para chamadas lentas.
+  // JSONP: contorna o CORS do Apps Script.
   var contador = 0;
-  function chamar(params, ok, ms) {
+  function chamar(params, ok, ms, erroCb) {
     var c = getCfg();
     if (!c.url || !c.senha) {
       $('cfg').classList.remove('hidden');
       aviso('Preencha a conexão.', true);
+      if (erroCb) erroCb('Conexão não configurada');
       return;
     }
     var nome = 'rdcb' + (++contador) + '_' + Date.now();
@@ -240,7 +294,9 @@
     var s = document.createElement('script');
     var fim = setTimeout(function () {
       limpar();
-      aviso('Tempo esgotado. Se for a busca de reels, tente de novo; a Meta pode estar lenta.', true);
+      var msg = 'Tempo esgotado. Se for a busca de reels, tente de novo; a Meta pode estar lenta.';
+      if (erroCb) { erroCb(msg); return; }
+      aviso(msg, true);
     }, ms || 20000);
     function limpar() {
       clearTimeout(fim);
@@ -250,12 +306,18 @@
     window[nome] = function (resp) {
       limpar();
       if (!resp || !resp.ok) {
-        aviso((resp && resp.erro) || 'Erro', true);
+        var erro = (resp && resp.erro) || 'Erro';
+        if (erroCb) { erroCb(erro); return; }
+        aviso(erro, true);
         return;
       }
       ok(resp);
     };
-    s.onerror = function () { limpar(); aviso('Falha ao conectar.', true); };
+    s.onerror = function () {
+      limpar();
+      if (erroCb) { erroCb('Falha ao conectar no Apps Script'); return; }
+      aviso('Falha ao conectar.', true);
+    };
     s.src = c.url + (c.url.indexOf('?') === -1 ? '?' : '&') + qs;
     document.body.appendChild(s);
   }
@@ -271,7 +333,6 @@
     });
   }
 
-  // Preserva valores fora da lista de opcoes ao editar
   function preencherSelect(select, valor) {
     var v = String(valor || '').trim();
     if (!v) {
@@ -345,7 +406,7 @@
     var b = e.target.closest('button[data-aba]');
     if (!b) return;
     var aba = b.getAttribute('data-aba');
-    ['regras', 'reels', 'contas', 'logs'].forEach(function (n) {
+    ['regras', 'reels', 'contas', 'logs', 'testes'].forEach(function (n) {
       $('aba-' + n).classList.toggle('hidden', n !== aba);
     });
     document.querySelectorAll('.tabs button').forEach(function (x) {
@@ -481,6 +542,342 @@
     $('postLink').focus();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  /* ===================== TELA DE TESTES ===================== */
+
+  var TESTES = [
+    {
+      id: 'ping', grupo: 'Backend',
+      nome: 'Endpoint do Apps Script responde',
+      esperado: 'Retorna a URL /exec, o modo da API e a versão.',
+      acao: { action: 'ping' },
+      valida: function (r) {
+        return {
+          ok: !!r.url,
+          det: 'URL: ' + (r.url || 'vazia') + ' | modo: ' + r.modo + ' | API ' + r.versao
+        };
+      }
+    },
+    {
+      id: 'abas', grupo: 'Backend',
+      nome: 'As cinco abas existem',
+      esperado: 'Contas, Regras, Logs, Config e Posts presentes.',
+      acao: { action: 'status' },
+      valida: function (r) {
+        var c = r.config || {};
+        return {
+          ok: r.faltando.length === 0,
+          det: r.faltando.length
+            ? 'Faltando: ' + r.faltando.join(', ')
+            : 'Abas ok. Config: verify_token ' + (c.verifyToken ? 'ok' : 'AUSENTE') +
+              ', senha ' + (c.senhaPainel ? 'ok' : 'AUSENTE') +
+              ', resposta padrão ' + (c.respostaPadrao ? 'ok' : 'AUSENTE')
+        };
+      }
+    },
+    {
+      id: 'contas', grupo: 'Backend',
+      nome: 'Existe conta de Instagram ativa',
+      esperado: 'Pelo menos um perfil com ativo = sim e token preenchido.',
+      acao: { action: 'status' },
+      valida: function (r) {
+        if (r.instAtivas < 1) {
+          return { ok: false, det: 'Nenhuma conta de Instagram ativa na aba Contas.' };
+        }
+        return {
+          ok: true,
+          det: r.instAtivas + ' ativa(s): ' + r.nomesAtivos.join(', ') +
+            (r.semToken.length ? ' | ATENÇÃO, sem token: ' + r.semToken.join(', ') : '')
+        };
+      }
+    },
+    {
+      id: 'dopost', grupo: 'Backend',
+      nome: 'O doPost executa e registra no Logs',
+      esperado: 'Uma linha "POST recebido" na aba Logs.',
+      acao: { action: 'testarDoPost' },
+      valida: function (r) {
+        var linhas = r.linhas || [];
+        var achou = linhas.some(function (l) { return l.indexOf('POST recebido') !== -1; });
+        return {
+          ok: achou,
+          det: linhas.length ? linhas.join(' / ') : 'Nenhuma linha foi registrada.'
+        };
+      }
+    },
+    {
+      id: 'token', grupo: 'Meta',
+      nome: 'O token acessa as contas do Instagram',
+      esperado: 'HTTP 200 com id e username de cada perfil.',
+      acao: { action: 'contasMeta' },
+      ms: 40000,
+      valida: function (r) {
+        var lista = r.contas || [];
+        if (!lista.length) return { ok: false, det: 'Nenhuma conta consultada.' };
+        var falhou = lista.filter(function (x) { return x.http !== 200; });
+        return {
+          ok: falhou.length === 0,
+          det: lista.map(function (x) {
+            return x.nome + ': HTTP ' + x.http + ' ' + (x.resumo || '');
+          }).join(' | ')
+        };
+      }
+    },
+    {
+      id: 'webhooks', grupo: 'Meta',
+      nome: 'Perfis inscritos nos webhooks',
+      esperado: 'HTTP 200 com {"success":true} em cada perfil.',
+      acao: { action: 'webhooks' },
+      ms: 40000,
+      valida: function (r) {
+        var lista = r.resultados || [];
+        if (!lista.length) return { ok: false, det: 'Nenhum perfil de Instagram ativo para inscrever.' };
+        var falhou = lista.filter(function (x) { return x.http !== 200; });
+        return {
+          ok: falhou.length === 0,
+          det: lista.map(function (x) {
+            return x.nome + ': ' + x.http + ' ' + x.corpo;
+          }).join(' | ')
+        };
+      }
+    },
+    {
+      id: 'reels', grupo: 'Meta',
+      nome: 'A API lista os reels do perfil',
+      esperado: 'Lista com media_id e legenda.',
+      acao: { action: 'reels' },
+      ms: 45000,
+      valida: function (r) {
+        var lista = (r.reels || []).filter(function (m) { return m.media_id; });
+        if (!lista.length) {
+          var erro = (r.reels || []).map(function (m) { return m.titulo; }).join(' / ');
+          return { ok: false, det: erro || 'Nenhum post retornado.' };
+        }
+        return {
+          ok: true,
+          det: lista.length + ' post(s). Primeiro: ' + lista[0].media_id + ' — ' + (lista[0].titulo || '(sem legenda)')
+        };
+      }
+    },
+    {
+      id: 'regras', grupo: 'Dados',
+      nome: 'Nenhuma regra ativa sem conteúdo',
+      esperado: 'Toda regra ativa precisa de resposta ou link.',
+      acao: { action: 'status' },
+      valida: function (r) {
+        if (!r.totalRegras) return { ok: false, det: 'Aba Regras está vazia.' };
+        if (r.semConteudo.length) {
+          return { ok: false, det: 'Sem resposta e sem link: ' + r.semConteudo.join(' ; ') };
+        }
+        return { ok: true, det: r.totalRegras + ' regra(s), todas com conteúdo.' };
+      }
+    },
+    {
+      id: 'lojas', grupo: 'Dados',
+      nome: 'O menu de lojas tem opções',
+      esperado: 'Ao menos uma loja com link preenchido.',
+      acao: { action: 'status' },
+      valida: function (r) {
+        return {
+          ok: r.lojas.length > 0,
+          det: r.lojas.length
+            ? 'Lojas no menu: ' + r.lojas.join(', ')
+            : 'Nenhuma regra tem loja e link juntos. O menu não seria enviado.'
+        };
+      }
+    },
+    {
+      id: 'posts', grupo: 'Dados',
+      nome: 'Reels com link cadastrado',
+      esperado: 'Informativo: quantos reels estão mapeados.',
+      acao: { action: 'status' },
+      informativo: true,
+      valida: function (r) {
+        return {
+          ok: true,
+          det: r.totalPosts
+            ? r.totalPosts + ' reel(s) ativo(s) com link próprio.'
+            : 'Nenhum reel cadastrado. O robô usará regra ou menu de lojas.'
+        };
+      }
+    }
+  ];
+
+  var MANUAIS = [
+    { id: 'm1', nome: 'Direct com palavra de uma regra', esperado: 'Resposta com o link da regra. No Logs: enviado | 200.' },
+    { id: 'm2', nome: 'Comentário em reel cadastrado', esperado: 'Resposta privada com o link daquele reel. No Logs: (link do reel).' },
+    { id: 'm3', nome: 'Comentário em reel sem cadastro', esperado: 'Menu de lojas. No Logs: (menu de lojas).' },
+    { id: 'm4', nome: 'Direct com texto qualquer', esperado: 'Menu numerado de lojas.' },
+    { id: 'm5', nome: 'Responder "1" ao menu', esperado: 'Link da primeira loja. No Logs: (menu: ...).' },
+    { id: 'm6', nome: 'Regra com resposta e link vazios', esperado: 'Cai para o link do reel ou menu. No Logs: regra sem conteudo.' },
+    { id: 'm7', nome: 'Reenvio do mesmo evento pela Meta', esperado: 'Não responde duas vezes.' }
+  ];
+
+  function lerManual() {
+    try { return JSON.parse(localStorage.getItem('rd_check') || '{}'); } catch (e) { return {}; }
+  }
+  function salvarManual(o) {
+    try { localStorage.setItem('rd_check', JSON.stringify(o)); } catch (e) {}
+  }
+
+  function montarTestes() {
+    var grupos = {};
+    var ordem = [];
+    TESTES.forEach(function (t) {
+      if (!grupos[t.grupo]) { grupos[t.grupo] = []; ordem.push(t.grupo); }
+      grupos[t.grupo].push(t);
+    });
+
+    $('listaTestes').innerHTML = ordem.map(function (g) {
+      var itens = grupos[g].map(function (t) {
+        return '<div class="teste">' +
+          '<div><div class="nome">' + esc(t.nome) + '</div>' +
+          '<div class="esperado">' + esc(t.esperado) + '</div>' +
+          '<div class="resultado" id="res-' + t.id + '"></div></div>' +
+          '<span class="badge" id="badge-' + t.id + '">não testado</span>' +
+          '</div>';
+      }).join('');
+      return '<section class="card"><h2>' + esc(g) + '</h2>' + itens + '</section>';
+    }).join('');
+
+    var marcados = lerManual();
+    $('listaManuais').innerHTML = MANUAIS.map(function (m) {
+      var on = marcados[m.id] ? ' checked' : '';
+      return '<div class="manual">' +
+        '<input type="checkbox" id="chk-' + m.id + '" data-manual="' + m.id + '"' + on + '>' +
+        '<label for="chk-' + m.id + '">' + esc(m.nome) +
+        '<div class="esperado">' + esc(m.esperado) + '</div></label>' +
+        '</div>';
+    }).join('');
+  }
+
+  function badge(id, cls, texto) {
+    var b = $('badge-' + id);
+    if (!b) return;
+    b.className = 'badge' + (cls ? ' ' + cls : '');
+    b.textContent = texto;
+  }
+
+  function resultado(id, texto, erro) {
+    var d = $('res-' + id);
+    if (!d) return;
+    d.className = 'resultado' + (erro === true ? ' fail' : erro === false ? ' ok' : '');
+    d.textContent = texto;
+  }
+
+  function rodarTeste(t, proximo) {
+    badge(t.id, 'run', 'testando...');
+    resultado(t.id, '', null);
+    chamar(t.acao, function (r) {
+      var v;
+      try {
+        v = t.valida(r);
+      } catch (e) {
+        v = { ok: false, det: 'Erro ao avaliar a resposta: ' + e };
+      }
+      if (t.informativo) {
+        badge(t.id, 'ok', 'info');
+        resultado(t.id, v.det, null);
+      } else {
+        badge(t.id, v.ok ? 'ok' : 'fail', v.ok ? 'OK' : 'FALHOU');
+        resultado(t.id, v.det, v.ok ? false : true);
+      }
+      proximo();
+    }, t.ms || 25000, function (erro) {
+      badge(t.id, 'fail', 'FALHOU');
+      resultado(t.id, erro, true);
+      proximo();
+    });
+  }
+
+  function rodarTodos(indice) {
+    var i = indice || 0;
+    if (i >= TESTES.length) {
+      var falhas = TESTES.filter(function (t) {
+        var b = $('badge-' + t.id);
+        return b && b.className.indexOf('fail') !== -1;
+      });
+      aviso(falhas.length ? falhas.length + ' teste(s) falharam' : 'Todos os testes passaram', falhas.length > 0);
+      return;
+    }
+    rodarTeste(TESTES[i], function () { rodarTodos(i + 1); });
+  }
+
+  $('btnRodarTudo').onclick = function () {
+    aviso('Rodando testes...');
+    rodarTodos(0);
+  };
+
+  $('btnLimparTestes').onclick = function () {
+    TESTES.forEach(function (t) {
+      badge(t.id, '', 'não testado');
+      resultado(t.id, '', null);
+    });
+    $('resPalavra').textContent = '';
+    $('resMedia').textContent = '';
+    aviso('Resultados limpos');
+  };
+
+  $('btnTestarPalavra').onclick = function () {
+    var texto = $('testePalavra').value.trim();
+    if (!texto) { aviso('Digite uma mensagem para testar.', true); return; }
+    $('resPalavra').textContent = 'Consultando...';
+    $('resPalavra').style.color = 'var(--mut)';
+    chamar({ action: 'testarPalavra', texto: texto }, function (r) {
+      var saida = ['Conta usada no teste: ' + r.contaTestada, ''];
+      if (r.regra) {
+        saida.push('Regra que casou: ' + r.regra.palavra + (r.regra.loja ? ' (' + r.regra.loja + ')' : ''));
+        saida.push('');
+        saida.push('Mensagem que seria enviada:');
+        saida.push(r.regra.resposta);
+      } else {
+        saida.push('Nenhuma regra casou com esse texto.');
+        saida.push(r.menu && r.menu.length
+          ? 'Cairia no menu de lojas: ' + r.menu.join(', ')
+          : 'E não há lojas no menu: cairia na resposta padrão.');
+      }
+      $('resPalavra').textContent = saida.join('\n');
+      $('resPalavra').style.color = 'var(--txt)';
+    }, 25000, function (erro) {
+      $('resPalavra').textContent = 'Erro: ' + erro;
+      $('resPalavra').style.color = 'var(--err)';
+    });
+  };
+
+  $('btnTestarMedia').onclick = function () {
+    var mid = $('testeMedia').value.trim();
+    if (!mid) { aviso('Informe o media_id.', true); return; }
+    $('resMedia').textContent = 'Consultando...';
+    $('resMedia').style.color = 'var(--mut)';
+    chamar({ action: 'acharPost', media_id: mid }, function (r) {
+      if (r.achado) {
+        $('resMedia').textContent =
+          'Reel mapeado.\nLoja: ' + (r.achado.loja || '(vazia)') +
+          '\nLink que seria enviado:\n' + r.achado.link;
+        $('resMedia').style.color = 'var(--ok)';
+      } else {
+        $('resMedia').textContent =
+          'Este media_id não tem link cadastrado.\nO robô cairia na regra por palavra-chave ou no menu de lojas.';
+        $('resMedia').style.color = 'var(--err)';
+      }
+    }, 25000, function (erro) {
+      $('resMedia').textContent = 'Erro: ' + erro;
+      $('resMedia').style.color = 'var(--err)';
+    });
+  };
+
+  $('listaManuais').onchange = function (e) {
+    var id = e.target.getAttribute('data-manual');
+    if (!id) return;
+    var marcados = lerManual();
+    if (e.target.checked) marcados[id] = true;
+    else delete marcados[id];
+    salvarManual(marcados);
+  };
+
+  montarTestes();
+
+  /* ===================== INICIALIZAÇÃO ===================== */
 
   var c = getCfg();
   $('url').value = c.url;
